@@ -101,16 +101,13 @@ def _build_stream_settings(network: str, security: str, params: dict) -> dict:
         }
 
     elif network in ("xhttp", "splithttp"):
-        headers = {}
-        host = params.get("host") or ""
-        if host:
-            headers["Host"] = host
-
+        # در Xray جدید، "headers" نباید شامل host باشد؛ host از فیلد جداگانه
+        # خوانده می‌شود و وجود آن در headers خطای
+        # `"headers" can't contain "host"` می‌دهد.
         stream["xhttpSettings"] = {
             "path": params.get("path") or "/",
-            "host": host,
+            "host": params.get("host") or "",
             "mode": params.get("mode") or "auto",
-            "headers": headers
         }
 
     elif network == "httpupgrade":
@@ -327,54 +324,14 @@ def parse_shadowsocks(uri: str) -> tuple[dict | None, str]:
 
 
 def parse_hysteria2(uri: str) -> tuple[dict | None, str]:
-    """پارس جامع لینک‌های hysteria2:// و hy2://"""
-    try:
-        parsed = urlparse(uri)
-        qs = parse_qs(parsed.query)
-        flat_qs = {k: v[0] for k, v in qs.items() if v}
+    """
+    لینک‌های hysteria2:// و hy2:// را تشخیص می‌دهیم ولی کانفیگ نمی‌سازیم.
 
-        address = parsed.hostname
-        if not address:
-            return None, "tcp"
-
-        port = parsed.port or 443
-        password = parsed.username or flat_qs.get("auth", "")
-
-        sni = flat_qs.get("sni") or address
-        insecure = flat_qs.get("insecure") in ("1", "true") or flat_qs.get("allowInsecure") in ("1", "true")
-
-        outbound = {
-            "protocol": "hysteria2",
-            "settings": {
-                "servers": [{
-                    "address": address,
-                    "port": port,
-                    "password": password,
-                }]
-            },
-            "streamSettings": {
-                "network": "hysteria2",
-                "security": "tls",
-                "tlsSettings": {
-                    "serverName": sni,
-                    "allowInsecure": insecure,
-                },
-            },
-        }
-
-        obfs_type = flat_qs.get("obfs")
-        obfs_password = flat_qs.get("obfs-password") or flat_qs.get("obfs_password")
-        if obfs_type:
-            outbound["streamSettings"]["hy2Settings"] = {
-                "obfs": {
-                    "type": obfs_type,
-                    "password": obfs_password or ""
-                }
-            }
-
-        return outbound, "hysteria2"
-    except Exception:
-        return None, "tcp"
+    Xray (بررسی‌شده روی 26.10.21) هیچ transport/protocol به نام hysteria2 ندارد؛
+    خروجی قبلی با خطای `unknown transport protocol: hysteria2` رد می‌شد، پس
+    هیچ کانفیگ شکسته‌ای برای این پروتکل منتشر نمی‌شود.
+    """
+    return None, "hysteria2"
 
 
 def parse_uri(uri: str) -> tuple[dict | None, str]:
