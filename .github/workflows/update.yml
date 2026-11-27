@@ -10,6 +10,11 @@ on:
     branches: [main]
     paths:
       - "custom_configs.json"   # هر وقت کانفیگ دستی اضافه کردی، فوری اجرا بشه
+      - "signing.py"
+      - "publish.py"
+      - "pipeline.py"
+      - "requirements.txt"
+      - ".github/workflows/update.yml"
 
 permissions:
   contents: read
@@ -116,13 +121,19 @@ jobs:
       # اختیاری: آینه روی Cloudflare Pages (اگه github.io برای کاربرها فیلتر بود).
       # فقط وقتی اجرا می‌شه که سکرت CLOUDFLARE_API_TOKEN ست شده باشه.
       - name: Mirror to Cloudflare Pages
+        if: always()
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT || 'veloce-api' }}
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
             echo "Cloudflare تنظیم نشده، رد شد."
+            exit 0
+          fi
+          if [ ! -f public/index.html ]; then
+            echo "::warning::public/index.html موجود نیست؛ mirror انجام نشد."
             exit 0
           fi
           npx --yes wrangler@3 pages deploy public --project-name="$CF_PAGES_PROJECT" --branch=main
