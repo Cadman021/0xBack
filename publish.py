@@ -22,6 +22,7 @@ import time
 from collections import Counter
 
 from config import DATA_FILE, create_xray_config
+from signing import ConfigSigner, load_signer
 
 OUT_DIR = os.getenv("PUBLISH_DIR", "public")
 MOBILE_LOCAL_SOCKS_PORT = 10808  # پورت قراردادی SOCKS محلی روی خود گوشی
@@ -79,14 +80,24 @@ def build_candidates(configs: list[dict]) -> dict:
     return {"status": "success", "count": len(data), "data": data}
 
 
-def _write_json(path: str, obj) -> None:
+def _write_bytes(path: str, payload: bytes) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+    with open(path, "wb") as f:
+        f.write(payload)
+
+
+def _write_json(path: str, obj, signer: ConfigSigner | None = None) -> None:
+    # Sign these exact bytes. The app hashes and verifies the response body,
+    # so it must not re-serialize the JSON before checking the signature.
+    payload = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    _write_bytes(path, payload)
+    if signer is not None:
+        signer.write_sidecar(path, payload)
 
 
 def main():
     configs = load_valid_configs()
+    signer = load_signer()
 
     # هر بار از صفر می‌سازیم تا فایل xray کانفیگ‌های مرده باقی نمونه
     if os.path.exists(OUT_DIR):
@@ -115,6 +126,7 @@ def main():
                     "xray_config": xray_json,
                     "local_socks_port": MOBILE_LOCAL_SOCKS_PORT,
                 },
+                signer=signer,
             )
             built += 1
 
@@ -136,6 +148,10 @@ def main():
             f"updated {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}</p>"
         )
 
+    if signer is not None:
+        print(f"🔐 امضا: {built} فایل با کلید {signer.key_id}")
+    else:
+        print("⚠️  فایل‌های xray بدون امضا منتشر شدند.")
     print(f"📦 انتشار: {candidates['count']} کانفیگ، {built} فایل xray در '{OUT_DIR}/'")
 
 
